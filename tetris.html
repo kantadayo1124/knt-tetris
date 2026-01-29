@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>TETRIS</title>
+<style>
+body{
+margin:0;
+background:#000;
+color:white;
+display:flex;
+justify-content:center;
+align-items:center;
+height:100vh;
+font-family:sans-serif;
+}
+#wrap{display:flex;gap:20px}
+canvas{background:#000;border:2px solid #555}
+.side{text-align:center;font-size:14px}
+</style>
+</head>
+
+<body>
+
+<div id="wrap">
+
+<div class="side">
+HOLD<br>
+<canvas id="hold" width="120" height="120"></canvas>
+</div>
+
+<canvas id="game" width="240" height="480"></canvas>
+
+<div class="side">
+NEXT<br>
+<canvas id="next" width="120" height="360"></canvas>
+<br>
+← → 移動<br>
+↑ 回転<br>
+↓ ソフトドロップ<br>
+SPACE ハードドロップ<br>
+C HOLD
+</div>
+
+</div>
+
+<script>
+
+const COL=["cyan","yellow","purple","green","red","blue","orange"];
+const SHAPES=[
+[[1,1,1,1]],
+[[1,1],[1,1]],
+[[0,1,0],[1,1,1]],
+[[0,1,1],[1,1,0]],
+[[1,1,0],[0,1,1]],
+[[1,0,0],[1,1,1]],
+[[0,0,1],[1,1,1]]
+];
+
+const cvs=document.getElementById("game"),ctx=cvs.getContext("2d");
+const next=document.getElementById("next").getContext("2d");
+const hold=document.getElementById("hold").getContext("2d");
+
+const W=10,H=20,S=24;
+let field=[...Array(H)].map(()=>Array(W).fill(0));
+let bag=[],cur,holdPiece=null,canHold=true;
+
+function shuffle(a){for(let i=a.length;i;i--){let j=Math.random()*i|0;[a[i-1],a[j]]=[a[j],a[i-1]]}}
+
+function getPiece(){
+ if(!bag.length){bag=[0,1,2,3,4,5,6];shuffle(bag);}
+ let t=bag.pop();
+ return {t,x:3,y:0,r:0};
+}
+
+cur=getPiece();
+
+function rot(m){
+ return m[0].map((_,i)=>m.map(r=>r[i]).reverse());
+}
+
+function collide(p){
+ let s=SHAPES[p.t];
+ for(let i=0;i<p.r;i++)s=rot(s);
+ for(let y=0;y<s.length;y++)for(let x=0;x<s[y].length;x++){
+  if(s[y][x]){
+   let nx=p.x+x,ny=p.y+y;
+   if(nx<0||nx>=W||ny>=H||field[ny]?.[nx])return true;
+  }
+ }
+}
+
+function merge(){
+ let s=SHAPES[cur.t];
+ for(let i=0;i<cur.r;i++)s=rot(s);
+ s.forEach((r,y)=>r.forEach((v,x)=>{
+  if(v)field[cur.y+y][cur.x+x]=cur.t+1;
+ }));
+}
+
+function clear(){
+ field=field.filter(r=>r.some(v=>!v));
+ while(field.length<H)field.unshift(Array(W).fill(0));
+}
+
+function drawBlock(c,x,y,col){
+ c.fillStyle=col;
+ c.fillRect(x*S,y*S,S-1,S-1);
+}
+
+function draw(){
+ ctx.clearRect(0,0,240,480);
+ field.forEach((r,y)=>r.forEach((v,x)=>{if(v)drawBlock(ctx,x,y,COL[v-1]);}));
+
+ // ghost
+ let gy=cur.y;
+ while(!collide({...cur,y:gy+1}))gy++;
+ let s=SHAPES[cur.t];
+ for(let i=0;i<cur.r;i++)s=rot(s);
+ s.forEach((r,y)=>r.forEach((v,x)=>{
+  if(v){ctx.globalAlpha=.3;drawBlock(ctx,cur.x+x,gy+y,COL[cur.t]);ctx.globalAlpha=1;}
+ }));
+
+ s.forEach((r,y)=>r.forEach((v,x)=>{if(v)drawBlock(ctx,cur.x+x,cur.y+y,COL[cur.t]);}));
+
+ drawNext();
+ drawHold();
+}
+
+function drop(){
+ cur.y++;
+ if(collide(cur)){
+  cur.y--;
+  merge();clear();
+  cur=getPiece();canHold=true;
+  if(collide(cur))field=[...Array(H)].map(()=>Array(W).fill(0));
+ }
+}
+
+function hard(){
+ while(!collide({...cur,y:cur.y+1}))cur.y++;
+ drop();
+}
+
+function drawNext(){
+ next.clearRect(0,0,120,360);
+ let t=[...bag].slice(-3).reverse();
+ t.forEach((n,i)=>{
+  SHAPES[n].forEach((r,y)=>r.forEach((v,x)=>{
+   if(v)next.fillStyle=COL[n],next.fillRect(x*24+24,y*24+i*100+20,22,22);
+  }));
+ });
+}
+
+function drawHold(){
+ hold.clearRect(0,0,120,120);
+ if(!holdPiece)return;
+ SHAPES[holdPiece].forEach((r,y)=>r.forEach((v,x)=>{
+  if(v)hold.fillStyle=COL[holdPiece],hold.fillRect(x*24+24,y*24+24,22,22);
+ }));
+}
+
+document.addEventListener("keydown",e=>{
+ if(e.key=="ArrowLeft"){cur.x--;if(collide(cur))cur.x++;}
+ if(e.key=="ArrowRight"){cur.x++;if(collide(cur))cur.x--;}
+ if(e.key=="ArrowDown")drop();
+ if(e.key=="ArrowUp"){cur.r++;if(collide(cur))cur.r--;}
+ if(e.code=="Space")hard();
+ if(e.key=="c"&&canHold){
+  canHold=false;
+  if(holdPiece==null){holdPiece=cur.t;cur=getPiece();}
+  else{[holdPiece,cur.t]=[cur.t,holdPiece];cur.x=3;cur.y=0;}
+ }
+ draw();
+});
+
+setInterval(()=>{drop();draw();},500);
+
+</script>
+</body>
+</html>
